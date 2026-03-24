@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>顽鹿 -> Strava 同步</title>
+    <style>
+      :root {
+        --bg: #f4efe7;
+        --bg-accent: #e7f0f2;
+        --ink: #1d1b19;
+        --muted: #5b554e;
+        --card: #ffffff;
+        --accent: #177c74;
+        --accent-2: #f39c4c;
+        --danger: #c0392b;
+        --border: rgba(0, 0, 0, 0.08);
+        --shadow: 0 14px 35px rgba(28, 25, 23, 0.12);
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        font-family: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+        background: radial-gradient(circle at top right, var(--bg-accent), var(--bg));
+        color: var(--ink);
+        min-height: 100vh;
+      }
+
+      .page {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 28px 20px 60px;
+      }
+
+      header {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-bottom: 26px;
+      }
+
+      h1 {
+        font-size: 28px;
+        margin: 0;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .grid {
+        display: grid;
+        gap: 18px;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      }
+
+      .card {
+        background: var(--card);
+        border-radius: 18px;
+        padding: 18px;
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+      }
+
+      .card h2 {
+        margin: 0 0 12px;
+        font-size: 18px;
+      }
+
+      label {
+        display: block;
+        margin: 12px 0 6px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      input[type="text"],
+      input[type="password"],
+      input[type="number"] {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        font-size: 14px;
+      }
+
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      button {
+        border: none;
+        background: var(--accent);
+        color: #fff;
+        padding: 10px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      button.secondary {
+        background: var(--accent-2);
+      }
+
+      button.ghost {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--ink);
+      }
+
+      button.danger {
+        background: var(--danger);
+      }
+
+      button:active {
+        transform: scale(0.98);
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 8px;
+      }
+
+      .toggle input {
+        width: 18px;
+        height: 18px;
+      }
+
+      .log {
+        background: #111110;
+        color: #f6f4f1;
+        padding: 14px;
+        border-radius: 14px;
+        min-height: 160px;
+        font-size: 12px;
+        white-space: pre-wrap;
+        margin-top: 18px;
+      }
+
+      .status {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+
+      .footer {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      @media (max-width: 640px) {
+        h1 { font-size: 22px; }
+        .card { padding: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>顽鹿 -> Strava 同步</h1>
+        <div class="subtitle">配置会保存到 <code>./data/config.json</code>（明文）。</div>
+      </header>
+
+      <div class="grid">
+        <section class="card">
+          <h2>顽鹿账号</h2>
+          <label>用户名 / 手机号</label>
+          <input name="onelap_username" type="text" />
+          <label>密码</label>
+          <input name="onelap_password" type="password" />
+          <label>登录签名密钥（可选）</label>
+          <input name="onelap_sign_secret" type="text" placeholder="留空使用默认 key" />
+          <label>强制上传类型（可选：ride/run/workout）</label>
+          <input name="onelap_activity_type_override" type="text" placeholder="ride" />
+
+          <div class="row" style="margin-top: 12px;">
+            <button id="save-onelap-btn" class="ghost" type="button">仅保存顽鹿账号</button>
+            <button id="test-onelap-btn" type="button">测试顽鹿连接</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Strava 授权</h2>
+          <label>Client ID</label>
+          <input name="strava_client_id" type="text" />
+          <label>Client Secret</label>
+          <input name="strava_client_secret" type="password" />
+          <label>Refresh Token</label>
+          <input name="strava_refresh_token" type="text" />
+          <div class="hint">授权回调域名需在 Strava 应用设置里填 <code>localhost</code>。</div>
+
+          <div class="row" style="margin-top: 12px;">
+            <button id="strava-auth-btn" type="button">授权 Strava 并写入 Refresh Token</button>
+            <button id="save-config-btn" class="ghost" type="button">保存全部配置</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>同步与定时</h2>
+          <div class="toggle">
+            <input id="schedule_enabled" type="checkbox" />
+            <label for="schedule_enabled">启用定时同步</label>
+          </div>
+          <label>间隔（分钟）</label>
+          <input name="schedule_interval" type="number" min="1" value="30" />
+          <label>每次最多同步条数</label>
+          <input name="sync_max_per_run" type="number" min="1" value="10" />
+          <label>只同步此日期之后（可选）</label>
+          <input name="sync_start_after" type="date" />
+          <div class="row" style="margin-top: 12px;">
+            <button id="apply-schedule-btn" class="secondary" type="button">保存并应用定时</button>
+            <button id="sync-btn" type="button">立即同步</button>
+          </div>
+          <div class="row" style="margin-top: 8px;">
+            <button id="baseline-btn" class="ghost" type="button">设置为基线（跳过历史）</button>
+          </div>
+          <div class="status" id="schedule-status">状态：未启动</div>
+        </section>
+      </div>
+
+      <section class="card" style="margin-top: 18px;">
+        <h2>测试工具</h2>
+        <label>Activity ID（可选）</label>
+        <input name="onelap_test_activity_id" type="text" placeholder="例如 MAGENE_C706_..." />
+        <div class="row" style="margin-top: 12px;">
+          <button id="test-onelap-download-btn" class="ghost" type="button">测试下载 FIT</button>
+          <button id="sync-one-btn" class="ghost" type="button">仅同步单个活动</button>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top: 18px;">
+        <h2>已同步活动</h2>
+        <div class="row" style="margin-bottom: 12px;">
+          <button id="refresh-synced-btn" class="ghost" type="button">刷新列表</button>
+        </div>
+        <div class="status" id="synced-status">暂无记录</div>
+        <div class="log" id="synced-list" style="margin-top: 12px; min-height: 120px;"></div>
+      </section>
+
+      <div class="log" id="log"></div>
+      <div class="footer">提示：Strava 配置齐全后才可上传。定时同步会自动跳过正在执行的同步。</div>
+    </div>
+
+    <script>
+      const logEl = document.getElementById("log");
+      const statusEl = document.getElementById("schedule-status");
+      const syncedEl = document.getElementById("synced-list");
+      const syncedStatusEl = document.getElementById("synced-status");
+
+      function log(msg) {
+        const time = new Date().toLocaleTimeString();
+        logEl.textContent += `[${time}] ${msg}\n`;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function collectOnelap() {
+        return {
+          username: document.querySelector("input[name=onelap_username]").value.trim(),
+          password: document.querySelector("input[name=onelap_password]").value,
+          signSecret: document.querySelector("input[name=onelap_sign_secret]").value.trim(),
+          activityTypeOverride: document.querySelector("input[name=onelap_activity_type_override]").value.trim()
+        };
+      }
+
+      function collectStrava() {
+        return {
+          clientId: document.querySelector("input[name=strava_client_id]").value.trim(),
+          clientSecret: document.querySelector("input[name=strava_client_secret]").value,
+          refreshToken: document.querySelector("input[name=strava_refresh_token]").value.trim()
+        };
+      }
+
+      function collectSchedule() {
+        return {
+          enabled: document.getElementById("schedule_enabled").checked,
+          intervalMinutes: Number(document.querySelector("input[name=schedule_interval]").value || 30)
+        };
+      }
+
+      function collectSyncPolicy() {
+        return {
+          maxPerRun: Number(document.querySelector("input[name=sync_max_per_run]").value || 10),
+          startAfter: document.querySelector("input[name=sync_start_after]").value.trim()
+        };
+      }
+
+      async function loadConfig() {
+        const resp = await fetch("/config");
+        if (!resp.ok) return;
+        const cfg = await resp.json();
+        document.querySelector("input[name=onelap_username]").value = cfg.onelap?.username ?? "";
+        document.querySelector("input[name=onelap_password]").value = cfg.onelap?.password ?? "";
+        document.querySelector("input[name=onelap_sign_secret]").value = cfg.onelap?.signSecret ?? "";
+        document.querySelector("input[name=onelap_activity_type_override]").value = cfg.onelap?.activityTypeOverride ?? "";
+        document.querySelector("input[name=strava_client_id]").value = cfg.strava?.clientId ?? "";
+        document.querySelector("input[name=strava_client_secret]").value = cfg.strava?.clientSecret ?? "";
+        document.querySelector("input[name=strava_refresh_token]").value = cfg.strava?.refreshToken ?? "";
+        document.querySelector("input[name=schedule_interval]").value = cfg.schedule?.intervalMinutes ?? 30;
+        document.getElementById("schedule_enabled").checked = Boolean(cfg.schedule?.enabled);
+        document.querySelector("input[name=sync_max_per_run]").value = cfg.sync?.maxPerRun ?? 10;
+        document.querySelector("input[name=sync_start_after]").value = cfg.sync?.startAfter ?? "";
+      }
+
+      async function loadStatus() {
+        const resp = await fetch("/status");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const schedule = data.schedule || {};
+        const status = data.status || {};
+        const statusText = schedule.enabled
+          ? `状态：已启用，间隔 ${schedule.intervalMinutes || 30} 分钟`
+          : "状态：未启动";
+        const lastSync = status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleString() : "暂无";
+        statusEl.textContent = `${statusText} · 上次同步：${lastSync}`;
+      }
+
+      async function loadSynced() {
+        const resp = await fetch("/synced?limit=20");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const items = data.items || [];
+        if (items.length === 0) {
+          syncedStatusEl.textContent = "暂无记录";
+          syncedEl.textContent = "";
+          return;
+        }
+        syncedStatusEl.textContent = `共 ${items.length} 条（最近 20 条）`;
+        syncedEl.textContent = items
+          .map((item) => {
+            const when = item.syncedAt ? new Date(item.syncedAt).toLocaleString() : "";
+            const name = item.name || "(无标题)";
+            const sport = item.sportType || "";
+            const onelapId = item.onelapId || "";
+            const fileKey = item.onelapFileKey || "";
+            const stravaId = item.stravaActivityId ? `Strava:${item.stravaActivityId}` : "";
+            return `${when} | ${sport} | ${name} | ${onelapId} ${fileKey} ${stravaId}`.trim();
+          })
+          .join("\n");
+      }
+
+      document.getElementById("save-onelap-btn").addEventListener("click", async () => {
+        const payload = { onelap: collectOnelap() };
+        const resp = await fetch("/config/onelap", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (resp.ok) log("顽鹿账号已保存");
+        else log("顽鹿账号保存失败");
+      });
+
+      document.getElementById("save-config-btn").addEventListener("click", async () => {
+        const payload = {
+          onelap: collectOnelap(),
+          strava: collectStrava(),
+          schedule: collectSchedule(),
+          sync: collectSyncPolicy()
+        };
+        const resp = await fetch("/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (resp.ok) log("配置已保存");
+        else log("保存失败");
+        await loadStatus();
+      });
+
+      document.getElementById("test-onelap-btn").addEventListener("click", async () => {
+        log("测试顽鹿连接...");
+        const payload = { onelap: collectOnelap() };
+        const resp = await fetch("/onelap-test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const text = await resp.text();
+        if (!resp.ok) {
+          log("测试失败: " + text);
+          return;
+        }
+        log("测试成功: " + text);
+      });
+
+      document.getElementById("test-onelap-download-btn").addEventListener("click", async () => {
+        log("测试下载 FIT...");
+        const activityId = document.querySelector("input[name=onelap_test_activity_id]").value.trim();
+        const payload = { onelap: collectOnelap(), activityId };
+        const resp = await fetch("/onelap-download-test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const text = await resp.text();
+        if (!resp.ok) {
+          log("下载失败: " + text);
+          return;
+        }
+        log("下载成功: " + text);
+      });
+
+      document.getElementById("sync-btn").addEventListener("click", async () => {
+        log("开始同步...");
+        const resp = await fetch("/sync", { method: "POST" });
+        const text = await resp.text();
+        if (!resp.ok) {
+          log("同步失败: " + text);
+          return;
+        }
+        log(text.trim() || "同步完成");
+        await loadStatus();
+        await loadSynced();
+      });
+
+      document.getElementById("sync-one-btn").addEventListener("click", async () => {
+        const activityId = document.querySelector("input[name=onelap_test_activity_id]").value.trim();
+        if (!activityId) {
+          log("请先填写 Activity ID");
+          return;
+        }
+        log("开始同步单个活动...");
+        const resp = await fetch("/sync-one", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activityId })
+        });
+        const text = await resp.text();
+        if (!resp.ok) {
+          log("同步失败: " + text);
+          return;
+        }
+        log(text.trim() || "单个活动同步完成");
+        await loadStatus();
+        await loadSynced();
+      });
+
+      document.getElementById("apply-schedule-btn").addEventListener("click", async () => {
+        const payload = { schedule: collectSchedule() };
+        const resp = await fetch("/schedule", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) {
+          log("定时设置失败");
+          return;
+        }
+        const data = await resp.json();
+        log("定时设置已更新");
+        document.getElementById("schedule_enabled").checked = Boolean(data.schedule?.enabled);
+        await loadStatus();
+      });
+
+      document.getElementById("baseline-btn").addEventListener("click", async () => {
+        log("设置基线中（将当前所有活动标记为已同步）...");
+        const payload = { onelap: collectOnelap() };
+        const resp = await fetch("/baseline", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const text = await resp.text();
+        if (!resp.ok) {
+          log("设置基线失败: " + text);
+          return;
+        }
+        log("基线已设置: " + text);
+      });
+
+      document.getElementById("refresh-synced-btn").addEventListener("click", async () => {
+        await loadSynced();
+      });
+
+      document.getElementById("strava-auth-btn").addEventListener("click", async () => {
+        const payload = {
+          onelap: collectOnelap(),
+          strava: collectStrava(),
+          schedule: collectSchedule(),
+          sync: collectSyncPolicy()
+        };
+        const resp = await fetch("/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) {
+          log("保存配置失败，无法授权 Strava");
+          return;
+        }
+        window.location = "/strava-auth";
+      });
+
+      loadConfig().then(loadStatus).then(loadSynced);
+      setInterval(loadStatus, 30_000);
+    </script>
+  </body>
+</html>

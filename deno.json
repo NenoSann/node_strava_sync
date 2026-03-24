@@ -1,0 +1,7 @@
+{
+  "tasks": {
+    "dev": "deno run --allow-net --allow-read --allow-write src/server.ts",
+    "sync": "deno run --allow-net --allow-read --allow-write src/sync.ts",
+    "strava-upload": "deno run --allow-net --allow-read --allow-write src/strava_upload.ts"
+  }
+}
